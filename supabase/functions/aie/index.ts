@@ -18,6 +18,10 @@ Deno.serve(async req=>{
  if(typeof question!=="string"||!question.trim()||question.length>4000)return reply(400,{error:"Consulta inválida"});
  const key=Deno.env.get("OPENAI_API_KEY"),model=Deno.env.get("SOFI_MODEL");
  if(!key||!model)return reply(503,{error:"Servicio sin configurar"});
+ const scoped=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_ANON_KEY")!,{global:{headers:{Authorization:auth}},auth:{persistSession:false}});
+ const quota=await scoped.rpc("sofi_reservar_consulta");
+ if(quota.error)return reply(503,{error:"Control de consumo no disponible"});
+ if(quota.data!==true)return reply(429,{error:"Límite diario alcanzado"});
  const response=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model,store:false,max_output_tokens:900,instructions:"Eres Sofi, asistente de investigación jurídica ecuatoriana. Solo consultas ficticias y educativas. No inventes artículos, jurisprudencia ni citas. No afirmes haber consultado fuentes externas. Distingue información general de normas verificadas; recomienda contrastar con fuentes oficiales y revisión profesional. No solicites datos personales.",input:question}),signal:AbortSignal.timeout(30000)});
  if(!response.ok)return reply(502,{error:"Proveedor no disponible"});
  const data=await response.json();const answer=(data.output??[]).flatMap((x:any)=>x.content??[]).filter((x:any)=>x.type==="output_text").map((x:any)=>x.text).join("\n");
