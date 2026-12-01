@@ -66,32 +66,19 @@ try {
  }list.append(card);}
  }catch{if(alive())result.textContent='No se pudo conectar con Supabase.';}
  }
- else if(id==='admin'){content.append(node('h4','Administración de acceso'),node('p','Invita abogados mediante el servicio seguro de administración. Utiliza cuentas de prueba bajo tu control.'),action('Gestionar asignaciones de expedientes',()=>showModule('expedientes')));const inviteForm=document.createElement('form');const emailLabel=node('label','Correo de prueba del abogado');const emailInput=document.createElement('input');emailInput.type='email';emailInput.required=true;emailInput.maxLength=254;emailLabel.append(emailInput);const inviteButton=node('button','Invitar abogado');inviteButton.type='submit';const inviteStatus=node('p','');inviteStatus.setAttribute('role','status');inviteForm.append(emailLabel,inviteButton,inviteStatus);content.append(inviteForm);inviteForm.addEventListener('submit',async e=>{e.preventDefault();if(inviteButton.disabled||version!==viewVersion||activeUser?.app_metadata?.app_role!=='admin')return;if(!confirm('¿Enviar invitación a esta cuenta de prueba bajo tu control?'))return;inviteButton.disabled=true;inviteStatus.textContent='Enviando invitación…';try{const {data,error}=await client.functions.invoke('admin-abogados',{body:{action:'invite',email:emailInput.value.trim()}});if(version!==viewVersion||!activeUser)return;if(error||!data?.ok){inviteStatus.textContent='No se confirmó la invitación. Verifica el despliegue del servicio y revisa las cuentas antes de reintentar.';return;}inviteStatus.textContent='Invitación enviada y rol de abogado confirmado.';inviteForm.reset();}catch{if(version===viewVersion&&activeUser)inviteStatus.textContent='No se pudo confirmar la invitación.';}finally{inviteButton.disabled=false;}});const link=node('a','Abrir administración de usuarios en Supabase');link.href='https://supabase.com/dashboard/project/wjicqqteydpkdzokmdlt/auth/users';link.target='_blank';link.rel='noopener noreferrer';content.append(link);}else{content.append(node('p','Módulo pendiente de integración.'));}
+ else if(id==='admin'){content.append(node('h4','Administración de acceso'),node('p','Invita abogados mediante el servicio seguro de administración. Utiliza cuentas de prueba bajo tu control.'),action('Gestionar asignaciones de expedientes',()=>showModule('expedientes')));const inviteForm=document.createElement('form');const emailLabel=node('label','Correo de prueba del abogado');const emailInput=document.createElement('input');emailInput.type='email';emailInput.required=true;emailInput.maxLength=254;emailLabel.append(emailInput);const inviteButton=node('button','Invitar abogado');inviteButton.type='submit';const inviteStatus=node('p','');inviteStatus.setAttribute('role','status');inviteForm.append(emailLabel,inviteButton,inviteStatus);content.append(inviteForm);inviteForm.addEventListener('submit',async e=>{e.preventDefault();if(inviteButton.disabled||version!==viewVersion||activeUser?.app_metadata?.app_role!=='admin')return;if(!confirm('¿Enviar invitación a esta cuenta de prueba bajo tu control?'))return;inviteButton.disabled=true;inviteStatus.textContent='Enviando invitación…';try{const {data,error}=await client.functions.invoke('admin-abogados',{body:{action:'invite',email:emailInput.value.trim()}});if(version!==viewVersion||!activeUser)return;if(error||!data?.ok){inviteStatus.textContent='No se confirmó la invitación. El servicio puede haber alcanzado su límite de correos. Revisa las cuentas antes de reintentar.';return;}inviteStatus.textContent='Invitación enviada y rol de abogado confirmado.';inviteForm.reset();}catch{if(version===viewVersion&&activeUser)inviteStatus.textContent='No se pudo confirmar la invitación.';}finally{inviteButton.disabled=false;}});const link=node('a','Abrir administración de usuarios en Supabase');link.href='https://supabase.com/dashboard/project/wjicqqteydpkdzokmdlt/auth/users';link.target='_blank';link.rel='noopener noreferrer';content.append(link);}else{content.append(node('p','Módulo pendiente de integración.'));}
  }
  buttons.forEach(b=>b.addEventListener('click',async()=>{try{await showModule(b.dataset.mjModule);}catch{if(activeUser&&b.getAttribute('aria-pressed')==='true'){content.replaceChildren(node('p','No se pudo abrir el módulo. Intenta nuevamente.'));}}}));
  const render=(user)=>{const r=user?.app_metadata?.app_role;const allowed=r==='admin'||r==='abogado';if(!allowed||activeUser?.id!==user?.id){for(const k of Object.keys(demoRows))demoRows[k]=[];}activeUser=allowed?user:null;viewVersion++;content.replaceChildren();buttons.forEach(b=>{if(b.hasAttribute('data-admin-only'))b.hidden=r!=='admin';});panel.hidden=!allowed;form.hidden=allowed;if(allowed)showModule('inicio');role.textContent=allowed?(r==='admin'?'Rol: Administrador':'Rol: Abogado'):'';return allowed;};
  client.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'){render(null);status.textContent='Sesión cerrada. Ingresa nuevamente.';}else if(event==='TOKEN_REFRESHED'||event==='USER_UPDATED'){const user=session?.user;if(activeUser&&(!user||user.id!==activeUser.id||user.app_metadata?.app_role!==activeUser.app_metadata?.app_role)){render(null);status.textContent='El acceso cambió. Ingresa nuevamente.';setTimeout(()=>{void client.auth.signOut({scope:'local'});},0);}}});
 
- const authParams=new URLSearchParams(location.hash.slice(1));
- const authQuery=new URLSearchParams(location.search);
- const access=authParams.get('access_token'), refresh=authParams.get('refresh_token');
- const linkType=authParams.get('type');
- const linkError=authParams.has('error')||authQuery.has('error');
- if(access||refresh||linkError){
-   history.replaceState(null,'',location.pathname+'#oficina');
-   document.getElementById('oficina').scrollIntoView();
-   enter.disabled=true;
-   status.textContent='Validando enlace de acceso…';
-   try{
-     if(linkError||!access||!refresh||!['invite','recovery'].includes(linkType))throw Error('Invalid link');
-     const {error:sessionError}=await client.auth.setSession({access_token:access,refresh_token:refresh});
-     if(sessionError)throw sessionError;
-     const {data:verified,error:verifyError}=await client.auth.getUser();
-     if(verifyError||!['admin','abogado'].includes(verified.user?.app_metadata?.app_role))throw Error('Unauthorized');
+ function showProfessionalSetup(verified,linkType){
      form.hidden=true;panel.hidden=true;
 
-     const setup=document.createElement('form');
-     const professional=verified.user.app_metadata.app_role==='abogado'&&(linkType==='invite'||!verified.user.user_metadata?.mj_professional_profile);
+     document.getElementById('mj-access-request')?.remove();
+     if(document.getElementById('mj-professional-setup'))return;
+     const setup=document.createElement('form');setup.id='mj-professional-setup';
+     const professional=verified.user.app_metadata.app_role==='abogado'&&(linkType==='invite'||linkType==='profile'||!verified.user.user_metadata?.mj_professional_profile);
      const heading=node('h3',professional?'Registro profesional de abogado':'Establecer contraseña de acceso');
      setup.append(heading);
      function field(caption,type,auto,max){
@@ -111,7 +98,7 @@ try {
      const second=field('Confirmar contraseña','password','new-password',128);second.minLength=12;
      const save=node('button',professional?'Completar registro':'Guardar contraseña');save.type='submit';
      setup.append(save);form.after(setup);
-     status.textContent=professional?'Invitación validada. Completa tus datos profesionales.':'Enlace validado. Crea tu contraseña para ingresar.';
+     status.textContent=professional?'Acceso validado. Completa tus datos profesionales.':'Enlace validado. Crea tu contraseña para ingresar.';
      setup.addEventListener('submit',async e=>{
        e.preventDefault();if(save.disabled)return;
        if(first.value.length<12||first.value!==second.value){status.textContent='Las contraseñas deben coincidir y tener al menos 12 caracteres.';return;}
@@ -139,6 +126,24 @@ try {
          status.textContent=professional?'Registro completado. Inicia sesión con tu correo y nueva contraseña.':'Contraseña guardada. Inicia sesión con tu correo y nueva contraseña.';
        }catch{status.textContent='No se pudo confirmar la operación.';}finally{first.value='';second.value='';save.disabled=false;}
      });
+ }
+ const authParams=new URLSearchParams(location.hash.slice(1));
+ const authQuery=new URLSearchParams(location.search);
+ const access=authParams.get('access_token'), refresh=authParams.get('refresh_token');
+ const linkType=authParams.get('type');
+ const linkError=authParams.has('error')||authQuery.has('error');
+ if(access||refresh||linkError){
+   history.replaceState(null,'',location.pathname+'#oficina');
+   document.getElementById('oficina').scrollIntoView();
+   enter.disabled=true;
+   status.textContent='Validando enlace de acceso…';
+   try{
+     if(linkError||!access||!refresh||!['invite','recovery'].includes(linkType))throw Error('Invalid link');
+     const {error:sessionError}=await client.auth.setSession({access_token:access,refresh_token:refresh});
+     if(sessionError)throw sessionError;
+     const {data:verified,error:verifyError}=await client.auth.getUser();
+     if(verifyError||!['admin','abogado'].includes(verified.user?.app_metadata?.app_role))throw Error('Unauthorized');
+     showProfessionalSetup(verified,linkType);
    }catch{
      await client.auth.signOut({scope:'local'}).catch(()=>{});
      enter.disabled=false;status.textContent='Enlace inválido o vencido. Solicita un nuevo enlace de acceso.';
@@ -168,10 +173,17 @@ try {
      }catch{status.textContent='No se pudo conectar. Intenta nuevamente.';}finally{send.disabled=false;cancel.disabled=false;}
    });
  }
- register.addEventListener('click',()=>openAccessRequest(true));
+ register.addEventListener('click',()=>{
+   openAccessRequest(true);
+   const request=document.getElementById('mj-access-request');
+   if(!request)return;
+   const existing=node('button','Ya tengo contraseña: completar mi registro');existing.type='button';
+   request.prepend(existing);
+   existing.addEventListener('click',()=>{request.remove();form.hidden=false;status.textContent='Ingresa con el correo invitado y tu contraseña actual. Si falta tu perfil, se abrirá el registro profesional.';document.getElementById('mj-email').focus();});
+ });
  recovery.addEventListener('click',()=>openAccessRequest(false));
 
- form.addEventListener('submit',async e=>{e.preventDefault();if(enter.disabled)return;enter.disabled=true;status.textContent='Verificando acceso…';try{const {data,error}=await client.auth.signInWithPassword({email:document.getElementById('mj-email').value.trim(),password:password.value});if(error||!data.user){status.textContent='No se pudo iniciar sesión. Verifica tus datos.';return;}if(!render(data.user)){await client.auth.signOut({scope:'local'});status.textContent='Cuenta sin rol autorizado. Contacta al administrador.';return;}status.textContent='Inicio de sesión correcto. Acceso de prueba.';}catch{status.textContent='No se pudo conectar. Intenta nuevamente.';}finally{password.value='';enter.disabled=false;}});
+ form.addEventListener('submit',async e=>{e.preventDefault();if(enter.disabled)return;enter.disabled=true;status.textContent='Verificando acceso…';try{const {data,error}=await client.auth.signInWithPassword({email:document.getElementById('mj-email').value.trim(),password:password.value});if(error||!data.user){status.textContent='No se pudo iniciar sesión. Verifica tus datos.';return;}if(data.user.app_metadata?.app_role==='abogado'&&!data.user.user_metadata?.mj_professional_profile){const {data:verified,error:verifyError}=await client.auth.getUser();if(verifyError||verified.user?.app_metadata?.app_role!=='abogado')throw Error('Unauthorized');showProfessionalSetup(verified,'profile');return;}if(!render(data.user)){await client.auth.signOut({scope:'local'});status.textContent='Cuenta sin rol autorizado. Contacta al administrador.';return;}status.textContent='Inicio de sesión correcto. Acceso de prueba.';}catch{status.textContent='No se pudo conectar. Intenta nuevamente.';}finally{password.value='';enter.disabled=false;}});
  logout.addEventListener('click',async()=>{if(logout.disabled)return;logout.disabled=true;render(null);enter.disabled=true;try{const {error}=await client.auth.signOut({scope:'local'});render(null);status.textContent=error?'Sesión cerrada en pantalla. Recarga la página.':'Sesión cerrada.';}catch{render(null);status.textContent='Recarga la página para finalizar la sesión.';}finally{logout.disabled=false;enter.disabled=false;}});
 }catch{status.textContent='No se pudo cargar la conexión. Recarga la página.';}
 </script></body></html>
