@@ -90,7 +90,7 @@ try {
      if(verifyError||!['admin','abogado'].includes(verified.user?.app_metadata?.app_role))throw Error('Unauthorized');
      form.hidden=true;panel.hidden=true;
      const setup=document.createElement('form');
-     const heading=node('h3','Establecer contraseña de acceso');
+     const heading=node('h3',linkType==='invite'?'Activar cuenta de abogado':'Establecer contraseña de acceso');
      const label=node('label','Nueva contraseña (mínimo 12 caracteres)');
      const first=document.createElement('input');first.type='password';first.autocomplete='new-password';first.required=true;first.minLength=12;label.append(first);
      const confirmLabel=node('label','Repite la contraseña');
@@ -115,12 +115,32 @@ try {
      enter.disabled=false;status.textContent='Enlace inválido o vencido. Solicita un nuevo enlace de acceso.';
    }
  }else{enter.disabled=false;status.textContent='Ingresa con tu cuenta existente.';}
- const recovery=node('button','Solicitar enlace para establecer o recuperar contraseña');recovery.type='button';form.append(recovery);
- recovery.addEventListener('click',async()=>{
-   const email=document.getElementById('mj-email');if(!email.reportValidity())return;
-   recovery.disabled=true;
-   try{await client.auth.resetPasswordForEmail(email.value.trim(),{redirectTo:'https://gregorymor.github.io/mundo-juridico-web/'});status.textContent='Si la cuenta permite recuperación, recibirás un enlace por correo. Revisa también correo no deseado.';}catch{status.textContent='No se pudo confirmar la solicitud. Intenta nuevamente.';}finally{recovery.disabled=false;}
- });
+
+ const options=document.createElement('div');
+ const register=node('button','Regístrate aquí (abogados invitados)');register.type='button';
+ const recovery=node('button','Olvidé mi contraseña');recovery.type='button';
+ options.append(register,recovery);form.append(options);
+ function openAccessRequest(isRegister){
+   if(document.getElementById('mj-access-request'))return;
+   const request=document.createElement('form');request.id='mj-access-request';
+   const heading=node('h3',isRegister?'Activar cuenta de abogado':'Recuperar contraseña');
+   const instructions=node('p',isRegister?'Introduce el correo al que recibiste la invitación del administrador. No se crean cuentas nuevas desde esta pantalla.':'Introduce el correo de tu cuenta.');
+   const label=node('label','Correo electrónico');const email=document.createElement('input');email.type='email';email.required=true;email.autocomplete='email';email.value=document.getElementById('mj-email').value;label.append(email);
+   const send=node('button','Enviar enlace');send.type='submit';
+   const cancel=node('button','Volver al inicio de sesión');cancel.type='button';
+   request.append(heading,instructions,label,send,cancel);form.hidden=true;form.after(request);email.focus();
+   cancel.addEventListener('click',()=>{request.remove();form.hidden=false;status.textContent='Ingresa con tu cuenta existente.';});
+   request.addEventListener('submit',async e=>{
+     e.preventDefault();if(send.disabled)return;send.disabled=true;cancel.disabled=true;status.textContent='Solicitando enlace…';
+     try{
+       const {error}=await client.auth.resetPasswordForEmail(email.value.trim(),{redirectTo:'https://gregorymor.github.io/mundo-juridico-web/'});
+       if(error){status.textContent='No se pudo enviar el enlace. Intenta más tarde o contacta al administrador.';return;}
+       status.textContent='Si el correo corresponde a una cuenta habilitada, recibirás un enlace. Revisa también correo no deseado.';
+     }catch{status.textContent='No se pudo conectar. Intenta nuevamente.';}finally{send.disabled=false;cancel.disabled=false;}
+   });
+ }
+ register.addEventListener('click',()=>openAccessRequest(true));
+ recovery.addEventListener('click',()=>openAccessRequest(false));
 
  form.addEventListener('submit',async e=>{e.preventDefault();if(enter.disabled)return;enter.disabled=true;status.textContent='Verificando acceso…';try{const {data,error}=await client.auth.signInWithPassword({email:document.getElementById('mj-email').value.trim(),password:password.value});if(error||!data.user){status.textContent='No se pudo iniciar sesión. Verifica tus datos.';return;}if(!render(data.user)){await client.auth.signOut({scope:'local'});status.textContent='Cuenta sin rol autorizado. Contacta al administrador.';return;}status.textContent='Inicio de sesión correcto. Acceso de prueba.';}catch{status.textContent='No se pudo conectar. Intenta nuevamente.';}finally{password.value='';enter.disabled=false;}});
  logout.addEventListener('click',async()=>{if(logout.disabled)return;logout.disabled=true;render(null);enter.disabled=true;try{const {error}=await client.auth.signOut({scope:'local'});render(null);status.textContent=error?'Sesión cerrada en pantalla. Recarga la página.':'Sesión cerrada.';}catch{render(null);status.textContent='Recarga la página para finalizar la sesión.';}finally{logout.disabled=false;enter.disabled=false;}});
