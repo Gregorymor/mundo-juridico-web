@@ -181,7 +181,7 @@ rf.addEventListener('submit',async e=>{e.preventDefault();if(!alive()||issue.dis
  }else{if(location.hostname==='mundo-juridico.com'&&document.documentElement.classList.contains('mj-office-mode'))history.replaceState(null,'','/oficina/');enter.disabled=false;status.textContent='Ingresa con tu cuenta existente.';}
 
  const options=document.createElement('div');options.className='mj-access-actions';
- const register=node('button','Regístrate aquí (abogados invitados)');register.type='button';
+ const register=node('button','Trabaja con nosotros. Regístrate aquí');register.type='button';
  const recovery=node('button','Olvidé mi contraseña');recovery.type='button';
  options.append(register,recovery);form.append(options);
  function openAccessRequest(isRegister){
